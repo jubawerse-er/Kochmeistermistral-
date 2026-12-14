@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Küchenmeister – Das Kochspiel</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+    background: linear-gradient(160deg, #2b1d0e 0%, #4a2f14 50%, #2b1d0e 100%);
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff7e6;
+  }
+  #game {
+    width: min(860px, 96vw);
+    min-height: 620px;
+    background: linear-gradient(180deg, #fff4dc 0%, #ffe8c2 100%);
+    border-radius: 22px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.55), inset 0 0 0 6px #b5722f, inset 0 0 0 10px #8a4f1d;
+    padding: 22px 28px;
+    position: relative;
+    color: #4a2c10;
+    overflow: hidden;
+  }
+  h1 { font-size: 2.2rem; text-align: center; color: #7a3d10; text-shadow: 1px 1px 0 #ffdf9e; }
+  .subtitle { text-align: center; color: #9a6a35; margin-top: 4px; }
+  .screen { display: none; animation: pop .35s ease; }
+  .screen.active { display: block; }
+  @keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* ---------- Rezeptauswahl ---------- */
+  .recipes { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
+  .recipe-card {
+    width: 220px; background: #fff; border-radius: 16px; padding: 16px;
+    box-shadow: 0 6px 16px rgba(90,50,10,.25); cursor: pointer;
+    border: 3px solid transparent; transition: transform .15s, border-color .15s;
+    text-align: center;
+  }
+  .recipe-card:hover { transform: translateY(-6px) rotate(-1deg); border-color: #e79a2f; }
+  .recipe-card .emoji { font-size: 3.4rem; display: block; margin-bottom: 8px; }
+  .recipe-card h3 { color: #7a3d10; }
+  .recipe-card p { font-size: .85rem; color: #9a6a35; margin-top: 6px; }
+  .recipe-card .diff { margin-top: 8px; font-size: 1rem; letter-spacing: 2px; color: #e79a2f; }
+
+  /* ---------- HUD ---------- */
+  .hud { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .hud .pill {
+    background: #7a3d10; color: #ffe8c2; border-radius: 999px;
+    padding: 6px 16px; font-weight: bold; font-size: .95rem;
+    box-shadow: 0 3px 0 #55280a;
+  }
+  #taskBanner {
+    background: #ffb64d; color: #5b2d05; text-align: center; border-radius: 14px;
+    font-weight: bold; font-size: 1.25rem; padding: 12px; margin-bottom: 8px;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,.15);
+  }
+  .station {
+    background: #fff; border-radius: 18px; min-height: 330px; padding: 18px;
+    box-shadow: inset 0 0 0 3px #f0c88a; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+
+  /* ---------- Schälen ---------- */
+  #peelVeg { font-size: 8rem; position: relative; line-height: 1; cursor: grab; }
+  #peelVeg.dragging { cursor: grabbing; }
+  .peel-bit {
+    position: absolute; font-size: 1.2rem; pointer-events: none;
+    animation: peelFall 1s ease forwards;
+  }
+  @keyframes peelFall { to { transform: translateY(120px) rotate(220deg); opacity: 0; } }
+  #peelHint { color: #9a6a35; margin-top: 14px; font-weight: bold; }
+  .bar { width: 320px; max-width: 90%; height: 22px; background: #efe0c5; border-radius: 999px; margin-top: 16px; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,.2); }
+  .bar > div { height: 100%; width: 0%; background: linear-gradient(90deg,#7ac74f,#4f9c2f); transition: width .12s; border-radius: 999px; }
+
+  /* ---------- Schneiden ---------- */
+  #cutBoard { position: relative; width: 380px; max-width: 92%; height: 150px; }
+  #cutFood { font-size: 6.5rem; position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); }
+  #knife { font-size: 4.4rem; position: absolute; top: -12px; left: 0; transform: scaleX(-1); filter: drop-shadow(2px 4px 3px rgba(0,0,0,.3)); }
+  #cutZone { position: absolute; bottom: 0; width: 100%; height: 14px; background: #efe0c5; border-radius: 6px; }
+  #cutTarget { position: absolute; bottom: 0; height: 14px; background: #7ac74f; border-radius: 6px; box-shadow: 0 0 8px #7ac74f; }
+  #cutMarker { position: absolute; bottom: -6px; width: 4px; height: 26px; background: #d33; border-radius: 2px; }
+  .slice-mark { position: absolute; font-size: 1rem; opacity: .8; }
+
+  /* ---------- Hacken ---------- */
+  #chopFood { font-size: 8rem; position: relative; cursor: pointer; line-height: 1; }
+  #chopFood.hit { animation: chopShake .1s; }
+  @keyframes chopShake { 50% { transform: scale(.9) rotate(-4deg); } }
+  #chopKnife { font-size: 4.5rem; margin-bottom: -30px; transform-origin: top center; pointer-events: none; }
+  #chopKnife.slam { animation: slam .12s; }
+  @keyframes slam { 50% { transform: translateY(40px) rotate(-14deg); } }
+
+  /* ---------- Kochen ---------- */
+  #pot { font-size: 8rem; position: relative; line-height: 1; }
+  #steam { position: absolute; top: -30px; left: 50%; font-size: 2rem; opacity: 0; }
+  #steam.show { animation: steamUp 1.2s ease-out infinite; }
+  @keyframes steamUp { 0% {opacity:.8; transform: translate(-50%,0) scale(.7);} 100% {opacity:0; transform: translate(-50%,-70px) scale(1.6);} }
+  #heatBar { position: relative; width: 320px; max-width: 90%; height: 26px; background: #efe0c5; border-radius: 999px; margin-top: 16px; box-shadow: inset 0 2px 4px rgba(0,0,0,.2); }
+  #heatTarget { position: absolute; top: 0; height: 100%; background: rgba(122,199,79,.45); border: 2px solid #4f9c2f; border-radius: 999px; }
+  #heatNeedle { position: absolute; top: -4px; width: 6px; height: 34px; background: #d33; border-radius: 3px; left: 0; }
+  #cookProgress { width: 320px; max-width: 90%; }
+  #bigButton {
+    margin-top: 20px; background: #e79a2f; color: #fff; border: none; font-size: 1.1rem;
+    font-weight: bold; padding: 14px 34px; border-radius: 999px; cursor: pointer;
+    box-shadow: 0 5px 0 #a96a15; font-family: inherit;
+  }
+  #bigButton:active { transform: translateY(3px); box-shadow: 0 2px 0 #a96a15; }
+  .ingredientRow { display: flex; gap: 10px; margin-top: 14px; font-size: 1.6rem; min-height: 40px; flex-wrap: wrap; justify-content: center; }
+  .ing { background:#fff; border-radius:10px; padding:4px 8px; box-shadow:0 2px 5px rgba(0,0,0,.15); }
+
+  /* ---------- Ergebnis ---------- */
+  #finalDish { font-size: 6rem; text-align: center; animation: pop .5s ease; }
+  .stars { text-align: center; font-size: 2.6rem; margin: 10px 0; }
+  .stars span { opacity: .25; }
+  .stars span.lit { opacity: 1; text-shadow: 0 0 14px #ffcf5c; }
+  .btnrow { display: flex; gap: 14px; justify-content: center; margin-top: 18px; }
+  .btn {
+    background: #7a3d10; color: #ffe8c2; border: none; padding: 12px 26px; border-radius: 999px;
+    font-size: 1rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 0 #55280a; font-family: inherit;
+  }
+  .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #55280a; }
+  .btn.secondary { background: #b5722f; }
+  #scoreLine { text-align: center; font-size: 1.2rem; color: #7a3d10; font-weight: bold; }
+  .toast {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    background: #4f9c2f; color: #fff; padding: 8px 22px; border-radius: 999px;
+    font-weight: bold; animation: toastUp 1.1s ease forwards; z-index: 20; pointer-events: none;
+  }
+  .toast.bad { background: #c0392b; }
+  @keyframes toastUp { 0% {opacity:0; transform:translate(-50%,10px);} 15% {opacity:1; transform:translate(-50%,0);} 80% {opacity:1;} 100% {opacity:0; transform:translate(-50%,-14px);} }
+</style>
+</head>
+<body>
+<div id="game">
+
+  <!-- ================= START ================= -->
+  <div class="screen active" id="screenStart">
+    <h1>👨‍🍳 Küchenmeister</h1>
+    <p class="subtitle">Schäle, schneide, hacke und koche – werde zum Meisterkoch!</p>
+    <div class="recipes">
+      <div class="recipe-card" data-recipe="0">
+        <span class="emoji">🥔</span>
+        <h3>Kartoffelpüree</h3>
+        <p>Kartoffeln schälen, schneiden, kochen und stampfen.</p>
+        <div class="diff">⭐</div>
+      </div>
+      <div class="recipe-card" data-recipe="1">
+        <span class="emoji">🥕</span>
+        <h3>Gemüsesuppe</h3>
+        <p>Möhren &amp; Zwiebeln klein machen und köcheln lassen.</p>
+        <div class="diff">⭐⭐</div>
+      </div>
+      <div class="recipe-card" data-recipe="2">
+        <span class="emoji">🥘</span>
+        <h3>Ratatouille</h3>
+        <p>Aubergine, Zucchini &amp; Tomaten – viel Arbeit, viel Ehre!</p>
+        <div class="diff">⭐⭐⭐</div>
+      </div>
+    </div>
+    <div class="btnrow"><button class="btn" id="btnHow">❓ So wird gespielt</button></div>
+  </div>
+
+  <!-- ================= ANLEITUNG ================= -->
+  <div class="screen" id="screenHow">
+    <h1>❓ So wird gespielt</h1>
+    <div class="station" style="text-align:left; gap:12px; font-size:1.05rem; line-height:1.6;">
+      <p>🔪 <b>Schneiden:</b> Das Messer bewegt sich hin und her. Klicke (oder drück die <b>Leertaste</b>), wenn der rote Strich im <b>grünen Zielbereich</b> ist!</p>
+      <p>🥔 <b>Schälen:</b> Halte die Maustaste gedrückt und <b>reib</b> über das Gemüse, bis die Schale ganz weg ist.</p>
+      <p>🧅 <b>Hacken:</b> Klicke so schnell du kannst, bis alles fein gehackt ist!</p>
+      <p>🍲 <b>Kochen:</b> Halte die Maustaste gedrückt, um die Hitze zu erhöhen, lass los, um sie zu senken. Halte die Nadel im <b>grünen Bereich</b>, bis der Topf fertig ist.</p>
+      <p>⏱️ Du hast pro Rezept <b>Zeit</b> – sei schnell, aber sauber! Am Ende gibt es Sterne. 🌟</p>
+    </div>
+    <div class="btnrow"><button class="btn" id="btnHowBack">⬅ Zurück</button></div>
+  </div>
+
+  <!-- ================= SPIEL ================= -->
+  <div class="screen" id="screenGame">
+    <div class="hud">
+      <span class="pill" id="hudRecipe">Rezept</span>
+      <span class="pill" id="hudStep">Schritt 1/5</span>
+      <span class="pill" id="hudTimer">⏱ 120s</span>
+      <span class="pill" id="hudScore">⭐ 0</span>
+    </div>
+    <div id="taskBanner">…</div>
+    <div class="station" id="station">
+      <div id="peelWrap" style="display:none; text-align:center;">
+        <div id="peelVeg">🥔</div>
+        <div id="peelHint">Halte gedrückt &amp; reib über die Schale!</div>
+        <div class="bar"><div id="peelFill"></div></div>
+      </div>
+      <div id="cutWrap" style="display:none; flex-direction:column; align-items:center;">
+        <div id="cutBoard">
+          <div id="cutFood">🥕</div>
+          <div id="knife">🔪</div>
+          <div id="cutZone"></div>
+          <div id="cutTarget"></div>
+          <div id="cutMarker"></div>
+        </div>
+        <div id="cutHint" style="color:#9a6a35; font-weight:bold; margin-top:14px;">Klicke oder Leertaste – im grünen Bereich schneiden!</div>
+        <div class="bar"><div id="cutFill"></div></div>
+      </div>
+      <div id="chopWrap" style="display:none; text-align:center;">
+        <div id="chopKnife">🔪</div>
+        <div id="chopFood">🧅</div>
+        <div id="chopHint" style="color:#9a6a35; font-weight:bold; margin-top:14px;">Klick-klick-klick! Hack so schnell du kannst!</div>
+        <div class="bar"><div id="chopFill"></div></div>
+      </div>
+      <div id="cookWrap" style="display:none; text-align:center;">
+        <div id="pot"><span id="potFood">🍲</span><span id="steam">💨</span></div>
+        <div id="cookHint" style="color:#9a6a35; font-weight:bold; margin-top:14px;">Halte für mehr Hitze, lass los zum Abkühlen!</div>
+        <div id="heatBar"><div id="heatTarget"></div><div id="heatNeedle"></div></div>
+        <div class="bar" id="cookProgress"><div id="cookFill"></div></div>
+      </div>
+      <div id="plateWrap" style="display:none; text-align:center;">
+        <div style="font-size:6rem;">🍽️</div>
+        <p style="font-weight:bold; color:#7a3d10;">Alles fertig! Jetzt anrichten…</p>
+        <div class="ingredientRow" id="plateRow"></div>
+      </div>
+      <div class="ingredientRow" id="prepRow"></div>
+    </div>
+  </div>
+
+  <!-- ================= ENDE ================= -->
+  <div class="screen" id="screenEnd">
+    <div id="finalDish">🍽️</div>
+    <h1 id="endTitle">Fertig!</h1>
+    <div class="stars"><span>🌟</span><span>🌟</span><span>🌟</span></div>
+    <p id="scoreLine"></p>
+    <p id="endMsg" class="subtitle"></p>
+    <div class="btnrow">
+      <button class="btn secondary" id="btnRetry">🔁 Nochmal</button>
+      <button class="btn" id="btnMenu">📜 Rezeptbuch</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const screens = { start: $('screenStart'), how: $('screenHow'), game: $('screenGame'), end: $('screenEnd') };
+  const show = name => { Object.values(screens).forEach(s => s.classList.remove('active')); screens[name].classList.add('active'); };
+
+  const RECIPES = [
+    {
+      name: 'Kartoffelpüree', dish: '🥣', time: 100,
+      steps: [
+        { type: 'peel', emoji: '🥔', done: '🥔', label: 'Schäle die Kartoffeln!' },
+        { type: 'cut',  emoji: '🥔', done: '🥔', label: 'Schneide die Kartoffeln in Scheiben!', slices: 5, speed: 2.6 },
+        { type: 'cook', emoji: '🥔', done: '🍲', label: 'Koche die Kartoffeln weich!', time: 9, zone: [0.38, 0.66] },
+        { type: 'chop', emoji: '🧈', done: '🧈', label: 'Hacke die Butter rein!', count: 18 },
+      ]
+    },
+    {
+      name: 'Gemüsesuppe', dish: '🍜', time: 110,
+      steps: [
+        { type: 'peel', emoji: '🥕', done: '🥕', label: 'Schäle die Möhren!' },
+        { type: 'chop', emoji: '🧅', done: '🧅', label: 'Hacke die Zwiebel!', count: 22 },
+        { type: 'cut',  emoji: '🥕', done: '🥕', label: 'Schneide die Möhren!', slices: 6, speed: 3.1 },
+        { type: 'cook', emoji: '🥕', done: '🍲', label: 'Lass die Suppe köcheln!', time: 11, zone: [0.3, 0.58] },
+      ]
+    },
+    {
+      name: 'Ratatouille', dish: '🥘', time: 120,
+      steps: [
+        { type: 'peel', emoji: '🍆', done: '🍆', label: 'Schäle die Aubergine!' },
+        { type: 'cut',  emoji: '🥒', done: '🥒', label: 'Schneide die Zucchini!', slices: 7, speed: 3.5 },
+        { type: 'chop', emoji: '🍅', done: '🍅', label: 'Hacke die Tomaten!', count: 26 },
+        { type: 'chop', emoji: '🧄', done: '🧄', label: 'Hacke den Knoblauch!', count: 14 },
+        { type: 'cook', emoji: '🍆', done: '🍲', label: 'Schmor alles langsam!', time: 13, zone: [0.25, 0.5] },
+      ]
+    },
+  ];
+
+  const STEP_NAMES = { peel: '🔪 Schälen', cut: '🔪 Schneiden', chop: '🪓 Hacken', cook: '🔥 Kochen' };
+
+  let state = null;
+
+  function toast(text, bad = false) {
+    const t = document.createElement('div');
+    t.className = 'toast' + (bad ? ' bad' : '');
+    t.textContent = text;
+    screens.game.appendChild(t);
+    setTimeout(() => t.remove(), 1100);
+  }
+
+  function startRecipe(idx) {
+    const r = RECIPES[idx];
+    state = { recipe: r, idx, step: 0, time: r.time, score: 0, minigame: null, over: false };
+    $('hudRecipe').textContent = '📜 ' + r.name;
+    show('game');
+    nextStep();
+  }
+
+  function updateHUD() {
+    $('hudStep').textContent = `Schritt ${state.step + 1}/${state.recipe.steps.length}`;
+    $('hudTimer').textContent = '⏱ ' + Math.max(0, Math.ceil(state.time)) + 's';
+    $('hudScore').textContent = '⭐ ' + state.score;
+  }
+
+  function hideAllStations() {
+    ['peelWrap','cutWrap','chopWrap','cookWrap','plateWrap'].forEach(id => $(id).style.display = 'none');
+    $('prepRow').innerHTML = '';
+  }
+
+  function renderPrepRow() {
+    const row = $('prepRow');
+    row.innerHTML = '';
+    state.recipe.steps.forEach((s, i) => {
+      const span = document.createElement('span');
+      span.className = 'ing';
+      span.style.opacity = i < state.step ? '0.45' : i === state.step ? '1' : '0.6';
+      span.style.outline = i === state.step ? '2px solid #e79a2f' : 'none';
+      span.textContent = (i < state.step ? '✅ ' : '') + s.emoji;
+      span.title = STEP_NAMES[s.type];
+      row.appendChild(span);
+    });
+  }
+
+  function nextStep() {
+    hideAllStations();
+    if (state.step >= state.recipe.steps.length) { finishCooking(); return; }
+    renderPrepRow();
+    updateHUD();
+    const s = state.recipe.steps[state.step];
+    $('taskBanner').textContent = s.label;
+    if (s.type === 'peel') startPeel(s);
+    else if (s.type === 'cut') startCut(s);
+    else if (s.type === 'chop') startChop(s);
+    else if (s.type === 'cook') startCook(s);
+  }
+
+  function stepDone(bonusMsg) {
+    state.score += 100;
+    if (bonusMsg) toast(bonusMsg);
+    state.step++;
+    nextStep();
+  }
+
+  /* ---------------- SCHÄLEN ---------------- */
+  function startPeel(s) {
+    const wrap = $('peelWrap');
+    wrap.style.display = 'block';
+    $('peelVeg').textContent = s.emoji;
+    $('peelFill').style.width = '0%';
+    const veg = $('peelVeg');
+    let progress = 0, dragging = false, lastX = null, lastY = null;
+    veg.style.filter = 'brightness(1) sepia(0.4) saturate(2) hue-rotate(-20deg)';
+
+    const move = (x, y) => {
+      if (!dragging) return;
+      if (lastX !== null) {
+        const d = Math.hypot(x - lastX, y - lastY);
+        progress = Math.min(100, progress + d * 0.55);
+        $('peelFill').style.width = progress + '%';
+        if (d > 6) {
+          const bit = document.createElement('span');
+          bit.className = 'peel-bit';
+          bit.textContent = '🟤';
+          bit.style.left = (veg.offsetLeft + veg.offsetWidth / 2 + (Math.random() * 60 - 30)) + 'px';
+          bit.style.top = (veg.offsetTop + 20 + Math.random() * 40) + 'px';
+          veg.parentElement.appendChild(bit);
+          setTimeout(() => bit.remove(), 1000);
+        }
+        const clean = 1 - progress / 100;
+        veg.style.filter = `sepia(${(clean * 0.9).toFixed(2)}) saturate(${(0.6 + clean * 1.4).toFixed(2)}) brightness(${(1 + (1 - clean) * 0.12).toFixed(2)})`;
+        if (progress >= 100) {
+          dragging = false; lastX = lastY = null;
+          veg.style.filter = 'none';
+          cleanup();
+          state.score += 50;
+          stepDone('✨ Perfekt geschält! +150');
+        }
+      }
+      lastX = x; lastY = y;
+    };
+    const down = () => { dragging = true; lastX = lastY = null; };
+    const up = () => { dragging = false; lastX = lastY = null; };
+    const mmove = e => move(e.clientX, e.clientY);
+    const tmove = e => { if (e.touches[0]) move(e.touches[0].clientX, e.touches[0].clientY); };
+
+    function cleanup() {
+      veg.removeEventListener('mousedown', down);
+      window.removeEventListener('mousemove', mmove);
+      window.removeEventListener('mouseup', up);
+      veg.removeEventListener('touchstart', down);
+      window.removeEventListener('touchmove', tmove);
+      window.removeEventListener('touchend', up);
+    }
+    veg.addEventListener('mousedown', down);
+    window.addEventListener('mousemove', mmove);
+    window.addEventListener('mouseup', up);
+    veg.addEventListener('touchstart', down, { passive: true });
+    window.addEventListener('touchmove', tmove, { passive: true });
+    window.addEventListener('touchend', up);
+    state.minigame = { cleanup };
+  }
+
+  /* ---------------- SCHNEIDEN ---------------- */
+  function startCut(s) {
+    const wrap = $('cutWrap');
+    wrap.style.display = 'flex';
+    $('cutFood').textContent = s.emoji;
+    $('cutFill').style.width = '0%';
+    $('cutBoard').querySelectorAll('.slice-mark').forEach(el => el.remove());
+
+    const zone = $('cutTarget');
+    const zw = 18 + Math.random() * 10;
+    const zl = 12 + Math.random() * (80 - zw);
+    zone.style.left = zl + '%';
+    zone.style.width = zw + '%';
+
+    let pos = 0, dir = 1, slices = 0, done = false;
+    const speed = s.speed;
+    const marker = $('cutMarker');
+
+    let raf;
+    function loop() {
+      pos += dir * speed;
+      if (pos > 100) { pos = 100; dir = -1; }
+      if (pos < 0) { pos = 0; dir = 1; }
+      marker.style.left = 'calc(' + pos + '% - 2px)';
+      raf = requestAnimationFrame(loop);
+    }
+    loop();
+
+    function tryCut() {
+      if (done) return;
+      const p = pos;
+      if (p >= zl && p <= zl + zw) {
+        slices++;
+        $('cutFill').style.width = (slices / s.slices * 100) + '%';
+        const mark = document.createElement('div');
+        mark.className = 'slice-mark';
+        mark.textContent = '✂️';
+        mark.style.left = (10 + Math.random() * 80) + '%';
+        mark.style.bottom = (20 + Math.random() * 60) + 'px';
+        $('cutBoard').appendChild(mark);
+        $('knife').style.transform = 'scaleX(-1) translateY(16px)';
+        setTimeout(() => $('knife').style.transform = 'scaleX(-1)', 90);
+        state.score += 40;
+        if (slices >= s.slices) {
+          done = true;
+          cancelAnimationFrame(raf);
+          cleanup();
+          stepDone('🔪 Sauber geschnitten!');
+        }
+      } else {
+        state.score = Math.max(0, state.score - 20);
+        toast('❌ Daneben! -20', true);
+      }
+    }
+    function key(e) { if (e.code === 'Space') { e.preventDefault(); tryCut(); } }
+    function cleanup() {
+      $('station').removeEventListener('mousedown', tryCut);
+      window.removeEventListener('keydown', key);
+    }
+    $('station').addEventListener('mousedown', tryCut);
+    window.addEventListener('keydown', key);
+    state.minigame = { cleanup: () => { cancelAnimationFrame(raf); cleanup(); } };
+  }
+
+  /* ---------------- HACKEN ---------------- */
+  function startChop(s) {
+    const wrap = $('chopWrap');
+    wrap.style.display = 'block';
+    $('chopFood').textContent = s.emoji;
+    $('chopFill').style.width = '0%';
+    let count = 0, done = false;
+
+    function hit() {
+      if (done) return;
+      count++;
+      state.score += 20;
+      $('chopFill').style.width = (count / s.count * 100) + '%';
+      const food = $('chopFood'), knife = $('chopKnife');
+      food.classList.remove('hit'); void food.offsetWidth; food.classList.add('hit');
+      knife.classList.remove('slam'); void knife.offsetWidth; knife.classList.add('slam');
+      food.style.transform = `scale(${1 - count / s.count * 0.45}) rotate(${(Math.random() * 14 - 7).toFixed(1)}deg)`;
+      if (Math.random() < 0.5) {
+        const bit = document.createElement('span');
+        bit.className = 'peel-bit';
+        bit.textContent = '🟩';
+        bit.style.left = (food.offsetLeft + food.offsetWidth / 2 + (Math.random() * 80 - 40)) + 'px';
+        bit.style.top = (food.offsetTop + 20) + 'px';
+        food.parentElement.appendChild(bit);
+        setTimeout(() => bit.remove(), 1000);
+      }
+      if (count >= s.count) {
+        done = true;
+        food.style.transform = 'scale(0.55)';
+        cleanup();
+        stepDone('✨ Fein gehackt!');
+      }
+    }
+    function key(e) { if (e.code === 'Space') { e.preventDefault(); hit(); } }
+    function cleanup() {
+      $('chopFood').removeEventListener('mousedown', hit);
+      window.removeEventListener('keydown', key);
+    }
+    $('chopFood').addEventListener('mousedown', hit);
+    window.addEventListener('keydown', key);
+    state.minigame = { cleanup };
+  }
+
+  /* ---------------- KOCHEN ---------------- */
+  function startCook(s) {
+    const wrap = $('cookWrap');
+    wrap.style.display = 'block';
+    $('cookFill').style.width = '0%';
+    $('steam').classList.remove('show');
+    $('potFood').textContent = s.done || '🍲';
+
+    const heatBar = $('heatBar');
+    const [z1, z2] = s.zone;
+    $('heatTarget').style.left = (z1 * 100) + '%';
+    $('heatTarget').style.width = ((z2 - z1) * 100) + '%';
+
+    let heat = 0, progress = 0, holding = false, done = false, lastT = performance.now();
+    let raf;
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      heat += (holding ? 55 : -40) * dt;
+      heat = Math.max(0, Math.min(100, heat));
+      $('heatNeedle').style.left = 'calc(' + heat + '% - 3px)';
+      const inZone = heat / 100 >= z1 && heat / 100 <= z2;
+      if (inZone) {
+        progress += dt / s.time * 100;
+        $('steam').classList.add('show');
+        $('pot').style.filter = 'none';
+      } else {
+        $('steam').classList.remove('show');
+        progress = Math.max(0, progress - dt * 6);
+        if (heat / 100 > z2) $('pot').style.filter = 'brightness(0.85) sepia(0.6) hue-rotate(-25deg)';
+        else $('pot').style.filter = 'brightness(0.95)';
+      }
+      $('cookFill').style.width = Math.min(100, progress) + '%';
+      if (progress >= 100 && !done) {
+        done = true;
+        cancelAnimationFrame(raf);
+        $('steam').classList.add('show');
+        cleanup();
+        stepDone('😋 Perfekt gegart!');
+        return;
+      }
+      raf = requestAnimationFrame(loop);
+    }
+    raf = requestAnimationFrame(loop);
+
+    function down(e) { if (!done) { holding = true; e.preventDefault(); } }
+    function up() { holding = false; }
+    function key(e) { if (e.code === 'Space') { e.preventDefault(); holding = e.type === 'keydown'; } }
+    function cleanup() {
+      $('station').removeEventListener('mousedown', down);
+      window.removeEventListener('mouseup', up);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', key);
+    }
+    $('station').addEventListener('mousedown', down);
+    window.addEventListener('mouseup', up);
+    window.addEventListener('keydown', key);
+    window.addEventListener('keyup', key);
+    state.minigame = { cleanup: () => { cancelAnimationFrame(raf); cleanup(); } };
+  }
+
+  /* ---------------- ABSCHLUSS ---------------- */
+  function finishCooking() {
+    hideAllStations();
+    $('taskBanner').textContent = '🍽️ Anrichten…';
+    $('plateWrap').style.display = 'block';
+    const row = $('plateRow');
+    row.innerHTML = '';
+    state.recipe.steps.forEach((s, i) => {
+      setTimeout(() => {
+        const ing = document.createElement('span');
+        ing.className = 'ing';
+        ing.textContent = s.done;
+        row.appendChild(ing);
+      }, i * 350);
+    });
+    state.minigame = { cleanup: () => {} };
+    setTimeout(showResult, state.recipe.steps.length * 350 + 900);
+  }
+
+  function showResult() {
+    const r = state.recipe;
+    const timeLeft = Math.max(0, state.time);
+    const total = r.steps.length * 100 + 300;
+    let stars = 1;
+    if (state.score >= total * 0.9 && timeLeft > r.time * 0.25) stars = 3;
+    else if (state.score >= total * 0.55) stars = 2;
+
+    $('finalDish').textContent = r.dish;
+    $('endTitle').textContent = r.name + ' ist fertig!';
+    $('scoreLine').textContent = `Punkte: ${state.score} · Restzeit: ${Math.ceil(timeLeft)}s`;
+    const msgs = {
+      1: 'Naja… der Geschmack ist gewöhnungsbedürftig. Übe weiter! 💪',
+      2: 'Sehr lecker! Fast wie beim Meisterkoch. 👍',
+      3: 'Perfektion! Die Restaurantkritiker stehen Schlange! 🏆',
+    };
+    $('endMsg').textContent = msgs[stars];
+    document.querySelectorAll('.stars span').forEach((sp, i) => sp.classList.toggle('lit', i < stars));
+    show('end');
+  }
+
+  /* ---------------- TIMER ---------------- */
+  setInterval(() => {
+    if (!state || state.over || !screens.game.classList.contains('active')) return;
+    if (state.step >= state.recipe.steps.length) return;
+    state.time -= 0.25;
+    updateHUD();
+    if (state.time <= 0) {
+      state.over = true;
+      if (state.minigame && state.minigame.cleanup) state.minigame.cleanup();
+      $('finalDish').textContent = '😵';
+      $('endTitle').textContent = 'Die Zeit ist um!';
+      $('scoreLine').textContent = 'Punkte: ' + state.score;
+      $('endMsg').textContent = 'Das Essen ist angebrannt… Versuch es nochmal!';
+      document.querySelectorAll('.stars span').forEach(sp => sp.classList.remove('lit'));
+      show('end');
+    }
+  }, 250);
+
+  /* ---------------- NAVIGATION ---------------- */
+  document.querySelectorAll('.recipe-card').forEach(card =>
+    card.addEventListener('click', () => startRecipe(+card.dataset.recipe)));
+  $('btnHow').addEventListener('click', () => show('how'));
+  $('btnHowBack').addEventListener('click', () => show('start'));
+  $('btnRetry').addEventListener('click', () => startRecipe(state ? state.idx : 0));
+  $('btnMenu').addEventListener('click', () => show('start'));
+})();
+</script>
+</body>
+</html>
